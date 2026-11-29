@@ -1,0 +1,116 @@
+import hashlib
+import io
+import os
+import shutil
+import tarfile
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from PIL import Image
+from starlette.testclient import TestClient
+
+from app import SKILL_URI, create_app
+
+URL = "http://127.0.0.1:8000"
+TOKEN = "local-test-token-not-for-deployment"
+AUTH = ("camille", "test-password")
+
+
+class GalleryTest(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name)
+        self.data = self.root / "data"
+        settings = patch.dict(os.environ, {
+            "GALLERY_URL": URL, "GALLERY_DATA": str(self.data),
+            "GALLERY_USER": AUTH[0], "GALLERY_PASSWORD": AUTH[1], "MCP_TOKEN": TOKEN,
+        })
+        settings.start()
+        self.addCleanup(settings.stop)
+        self.client = self.enterContext(TestClient(create_app(), base_url=URL))
+
+    def upload(self, title, image_format="PNG", **metadata):
+        buffer = io.BytesIO()
+        mode = "RGBA" if image_format == "PNG" else "RGB"
+        Image.new(mode, (12, 10)).save(buffer, image_format)
+        data = buffer.getvalue()
+        response = self.client.post("/api/images", auth=AUTH, headers={
+            "Origin": URL, "X-Gallery-Import": "1",
+        }, data={"title": title, "kind": "illustration", **metadata},
+            files={"image": ("visuel", data)})
+        return response, data
+
+    def test_import_search_download_and_restore(self):
+        flat, _ = self.upload("Loupe", "WEBP", style="flat")
+        paper, png = self.upload("Dauphin découpé", tags="animaux, océan", style="papier", subject="mer")
+        capture, _ = self.upload("Tableau de bord", "JPEG", kind="capture")
+        self.assertEqual([r.status_code for r in (flat, paper, capture)], [201, 201, 201])
+        item = paper.json()["image"]
+        duplicate, _ = self.upload("Autre titre")
+        self.assertFalse(duplicate.json()["created"])
+        self.assertEqual(duplicate.json()["image"], item)
+        result = self.client.get("/api/images", auth=AUTH, params={
+            "query": "decoupe", "tags": "ocean", "style": "papier",
+            "subject": "mer", "format": "png", "kind": "illustration",
+        })
+        self.assertEqual(result.json()["images"], [item])
+        self.assertEqual(self.client.get(item["url"]).status_code, 401)
+        original = self.client.get(item["url"] + "?download", auth=AUTH)
+        self.assertIn("attachment", original.headers["content-disposition"])
+        self.assertEqual(original.content, png)
+        self.assertEqual(Image.open(io.BytesIO(original.content)).getextrema()[-1], (0, 0))
+        preview = self.client.get(item["thumbnail_url"], auth=AUTH)
+        self.assertEqual(preview.headers["content-type"], "image/webp")
+
+        archive = shutil.make_archive(str(self.root / "copy"), "gztar", self.root, "data")
+        restored = self.root / "restored"
+        with tarfile.open(archive) as backup:
+            backup.extractall(restored, filter="data")
+        with patch.dict(os.environ, {"GALLERY_DATA": str(restored / "data")}):
+            with TestClient(create_app(), base_url=URL) as client:
+                self.assertEqual(len(client.get("/api/images", auth=AUTH).json()["images"]), 3)
+                self.assertEqual(client.get(item["url"], auth=AUTH).content, png)
+                self.assertEqual(client.get(item["thumbnail_url"], auth=AUTH).content, preview.content)
+
+    def rpc(self, method, params=None, *, version=None):
+        headers = {"Accept": "application/json, text/event-stream"}
+        if version:
+            headers["MCP-Protocol-Version"] = version
+        response = self.client.post(f"/mcp/{TOKEN}", headers=headers, json={
+            "jsonrpc": "2.0", "id": 1, "method": method, "params": params or {},
+        })
+        return response.json()
+
+    def test_mcp_manifest_and_rejection(self):
+        wrong = self.client.post("/mcp/faux", json={})
+        self.assertEqual(wrong.status_code, 404)
+        self.assertEqual(self.client.get("/").status_code, 401)
+        self.assertEqual(self.client.post("/api/images", auth=AUTH).status_code, 403)
+        initialized = self.rpc("initialize", {
+            "protocolVersion": "2025-11-25",
+            "clientInfo": {"name": "gallery-test", "version": "1"},
+            "capabilities": {"extensions": {"io.modelcontextprotocol/skills": {}}},
+        })
+        capabilities = initialized["result"]["capabilities"]
+        self.assertIn("io.modelcontextprotocol/skills", capabilities["extensions"])
+        self.assertIn("resources", capabilities)
+        version = initialized["result"]["protocolVersion"]
+        listing = self.rpc("skills/list", version=version)["result"]["skills"]
+        self.assertEqual(listing[0]["uri"], SKILL_URI)
+        entry = self.rpc("skills/get", {"uri": SKILL_URI}, version=version)["result"]["skill"]
+        self.assertEqual(entry, listing[0])
+        unknown = self.rpc("skills/get", {"uri": "skill://unknown/SKILL.md"}, version=version)
+        self.assertEqual(unknown["error"]["code"], -32602)
+        file = self.rpc("resources/read", {"uri": SKILL_URI}, version=version)["result"]["contents"][0]
+        self.assertEqual(entry["resources"][0]["digest"], "sha256:" + hashlib.sha256(file["text"].encode()).hexdigest())
+        self.assertEqual(entry["resources"][0]["size"], len(file["text"].encode()))
+
+    def test_standard_mcp_search(self):
+        self.upload("Loupe")
+        self.assertEqual(self.rpc("tools/list")["result"]["tools"][0]["name"], "search_images")
+        for query, expected in (("loupe", 1), ("introuvable", 0)):
+            response = self.rpc("tools/call", {"name": "search_images", "arguments": {"query": query}})
+            self.assertEqual(len(response["result"]["structuredContent"]["images"]), expected)

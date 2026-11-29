@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Visuels pour les slides</title>
+  <link rel="stylesheet" href="/static/gallery.css">
+  <script src="/static/gallery.js" defer></script>
+</head>
+<body>
+<main>
+  <header><h1>Visuels pour les slides</h1></header>
+  <details>
+    <summary>Importer des visuels</summary>
+    <form id="import">
+      <label>Images<input name="files" type="file" accept="image/png,image/jpeg,image/webp" multiple required></label>
+      <label>Type<select name="kind"><option value="illustration">Illustration</option><option value="capture">Capture d’écran</option></select></label>
+      <label>Titre (fichier unique)<input name="title" maxlength="2000"></label>
+      <label>Description<input name="description" maxlength="2000"></label>
+      <label>Tags séparés par des virgules<input name="tags" maxlength="2000"></label>
+      <label>Style<input name="style" maxlength="2000" placeholder="Papier découpé"></label>
+      <label>Sujet<input name="subject" maxlength="2000"></label>
+      <label>Source<input name="source" maxlength="2000"></label>
+      <label>Licence<input name="license" maxlength="2000"></label>
+      <label>Cours<input name="course" maxlength="2000"></label>
+      <button>Importer</button>
+      <output id="import-status" aria-live="polite"></output>
+    </form>
+  </details>
+  <form id="search" aria-label="Recherche">
+    <label>Mots-clés<input name="query" type="search" placeholder="Loupe, dauphin…"></label>
+    <label>Tags séparés par des virgules<input name="tags"></label>
+    <label>Style<input name="style"></label>
+    <label>Sujet<input name="subject"></label>
+    <label>Format<select name="format"><option value="">Tous</option><option value="png">PNG</option><option value="jpg">JPEG</option><option value="webp">WebP</option></select></label>
+    <label>Type<select name="kind"><option value="">Tous</option><option value="illustration">Illustration</option><option value="capture">Capture d’écran</option></select></label>
+    <button>Rechercher</button>
+  </form>
+  <p id="search-status" role="status"></p>
+  <section id="results" aria-label="Visuels"></section>
+  <button id="more" hidden>Afficher plus</button>
+</main>
+</body>
+</html>

@@ -1,0 +1,7 @@
+# Install both SDK packages from the same revision. The PyPI 2.3.0 release lacks Skills.
+mcp-types @ git+https://github.com/modelcontextprotocol/python-sdk.git@77001c96f9507be0f4d009b83210a384a5e08bda#subdirectory=src/mcp-types
+mcp @ git+https://github.com/modelcontextprotocol/python-sdk.git@77001c96f9507be0f4d009b83210a384a5e08bda
+Pillow==12.2.0
+PyYAML==6.0.3
+python-multipart==0.0.32
+uvicorn==0.49.0
