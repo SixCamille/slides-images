@@ -50,6 +50,11 @@ class Gallery:
         item["thumbnail_url"] = f"{self.base_url}/images/{image_id}.thumb.webp"
         return item
 
+    def get(self, image_id):
+        with closing(self.connect()) as db:
+            row = db.execute("SELECT * FROM images WHERE id = ?", (image_id,)).fetchone()
+        return self.result(row) if row else None
+
     def search(self, query="", tags=None, style="", subject="", format="", kind="", limit=30, offset=0):
         where, params = [], []
         searchable = "title || ' ' || description || ' ' || tags || ' ' || subject || ' ' || style || ' ' || course"
@@ -75,12 +80,7 @@ class Gallery:
     def add(self, data, metadata):
         if not data or len(data) > MAX_IMAGE:
             raise ValueError("Le fichier doit peser entre 1 octet et 12 Mio.")
-        values = {field: str(metadata.get(field, "")).strip() for field in FIELDS}
-        if not values["title"] or values["kind"] not in {"illustration", "capture"}:
-            raise ValueError("Un titre et un type de visuel valide sont requis.")
-        if any(len(value) > 2000 for value in values.values()):
-            raise ValueError("Chaque champ est limité à 2 000 caractères.")
-        values["tags"] = ",".join(dict.fromkeys(tag.strip() for tag in values["tags"].split(",") if tag.strip()))
+        values = self.metadata(metadata)
         with Image.open(io.BytesIO(data), formats=list(FORMATS)) as source:
             if source.width * source.height > Image.MAX_IMAGE_PIXELS or getattr(source, "n_frames", 1) != 1:
                 raise ValueError("L’image doit être fixe et ne pas dépasser 32 mégapixels.")
@@ -105,6 +105,34 @@ class Gallery:
                 (image_id, extension, *values.values()),
             )
         return self.result({"id": image_id, "format": extension, **values}), True
+
+    def update(self, image_id, changes):
+        with closing(self.connect()) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            existing = db.execute("SELECT * FROM images WHERE id = ?", (image_id,)).fetchone()
+            if not existing:
+                return None
+            values = self.metadata({
+                field: existing[field] if changes.get(field) is None else changes[field]
+                for field in FIELDS
+            })
+            assignments = ", ".join(f"{field} = ?" for field in FIELDS)
+            db.execute(
+                f"UPDATE images SET {assignments} WHERE id = ?",
+                (*values.values(), image_id),
+            )
+        return self.result({"id": image_id, "format": existing["format"], **values})
+
+    def metadata(self, metadata):
+        values = {field: str(metadata.get(field, "")).strip() for field in FIELDS}
+        if not values["title"] or values["kind"] not in {"illustration", "capture"}:
+            raise ValueError("Un titre et un type de visuel valide sont requis.")
+        if any(len(value) > 2000 for value in values.values()):
+            raise ValueError("Chaque champ est limité à 2 000 caractères.")
+        values["tags"] = ",".join(dict.fromkeys(
+            tag.strip() for tag in values["tags"].split(",") if tag.strip()
+        ))
+        return values
 
     def write_image(self, name, content):
         with tempfile.NamedTemporaryFile(dir=self.files, delete=False) as temporary:

@@ -5,6 +5,7 @@ import shutil
 import tarfile
 import tempfile
 import unittest
+from base64 import b64encode
 from pathlib import Path
 from unittest.mock import patch
 
@@ -110,7 +111,53 @@ class GalleryTest(unittest.TestCase):
 
     def test_standard_mcp_search(self):
         self.upload("Loupe")
-        self.assertEqual(self.rpc("tools/list")["result"]["tools"][0]["name"], "search_images")
+        names = [tool["name"] for tool in self.rpc("tools/list")["result"]["tools"]]
+        self.assertEqual(names, ["search_images", "import_image", "get_image", "update_image"])
         for query, expected in (("loupe", 1), ("introuvable", 0)):
             response = self.rpc("tools/call", {"name": "search_images", "arguments": {"query": query}})
             self.assertEqual(len(response["result"]["structuredContent"]["images"]), expected)
+
+    def test_mcp_import_get_and_update(self):
+        buffer = io.BytesIO()
+        Image.new("RGBA", (20, 16), (230, 160, 170, 255)).save(buffer, "PNG")
+        encoded = b64encode(buffer.getvalue()).decode()
+        imported = self.rpc("tools/call", {"name": "import_image", "arguments": {
+            "image_base64": "data:image/png;base64," + encoded,
+            "title": "Tirelire rose", "tags": ["argent", "cochon"],
+            "style": "papier découpé", "subject": "épargne",
+        }})["result"]["structuredContent"]
+        self.assertTrue(imported["created"])
+        image_id = imported["image"]["id"]
+
+        fetched = self.rpc("tools/call", {"name": "get_image", "arguments": {
+            "image_id": image_id,
+        }})["result"]["structuredContent"]["image"]
+        self.assertEqual(fetched["title"], "Tirelire rose")
+        self.assertEqual(fetched["tags"], ["argent", "cochon"])
+
+        updated = self.rpc("tools/call", {"name": "update_image", "arguments": {
+            "image_id": image_id, "title": "Tirelire cochon rose",
+            "tags": ["budget", "épargne"], "course": "Finances",
+        }})["result"]["structuredContent"]["image"]
+        self.assertEqual(updated["id"], image_id)
+        self.assertEqual(updated["title"], "Tirelire cochon rose")
+        self.assertEqual(updated["tags"], ["budget", "épargne"])
+        self.assertEqual(updated["style"], "papier découpé")
+        self.assertEqual(updated["course"], "Finances")
+        self.assertEqual(self.client.get(updated["url"], auth=AUTH).content, buffer.getvalue())
+
+        duplicate = self.rpc("tools/call", {"name": "import_image", "arguments": {
+            "image_base64": encoded, "title": "Titre ignoré",
+        }})["result"]["structuredContent"]
+        self.assertFalse(duplicate["created"])
+        self.assertEqual(duplicate["image"]["title"], "Tirelire cochon rose")
+
+    def test_mcp_image_tools_reject_invalid_input(self):
+        invalid_import = self.rpc("tools/call", {"name": "import_image", "arguments": {
+            "image_base64": "pas du base64", "title": "Invalide",
+        }})["error"]
+        self.assertEqual(invalid_import["code"], -32602)
+        unknown = self.rpc("tools/call", {"name": "get_image", "arguments": {
+            "image_id": "0" * 64,
+        }})["error"]
+        self.assertEqual(unknown["code"], -32602)

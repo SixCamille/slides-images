@@ -2,7 +2,8 @@ import hashlib
 import os
 import re
 import secrets
-from base64 import b64encode
+from base64 import b64decode, b64encode
+from binascii import Error as Base64Error
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -24,6 +25,9 @@ from gallery import MAX_IMAGE, Gallery
 ROOT = Path(__file__).resolve().parent
 SKILL_URI = "skill://slide-image/SKILL.md"
 IMAGE_PATH = re.compile(r"[0-9a-f]{64}\.(?:png|jpg|webp|thumb\.webp)")
+IMAGE_ID = re.compile(r"[0-9a-f]{64}")
+DATA_URI = re.compile(r"data:image/(?:png|jpeg|webp);base64,", re.IGNORECASE)
+MAX_BASE64 = ((MAX_IMAGE + 2) // 3) * 4
 
 
 def create_app():
@@ -65,6 +69,61 @@ def create_app():
         """Chercher des visuels par texte et filtres. Types illustration/capture, formats png/jpg/webp."""
         images = await run_in_threadpool(gallery.search, query, tags, style, subject, format, kind, limit, offset)
         return {"images": images}
+
+    @mcp.tool()
+    async def import_image(
+        image_base64: str, title: str, kind: str = "illustration",
+        description: str = "", tags: list[str] | None = None, style: str = "",
+        subject: str = "", source: str = "", license: str = "", course: str = "",
+    ) -> dict:
+        """Importer un PNG, JPEG ou WebP encodé en Base64, avec ses métadonnées."""
+        payload = DATA_URI.sub("", image_base64, count=1)
+        if not payload or len(payload) > MAX_BASE64:
+            raise MCPError(code=INVALID_PARAMS, message="L’image Base64 est vide ou dépasse 12 Mio.")
+        try:
+            data = b64decode(payload, validate=True)
+            image, created = await run_in_threadpool(gallery.add, data, {
+                "title": title, "description": description, "tags": ",".join(tags or []),
+                "kind": kind, "style": style, "subject": subject, "source": source,
+                "license": license, "course": course,
+            })
+        except (Base64Error, ValueError, OSError, SyntaxError, Image.DecompressionBombError) as error:
+            message = str(error) if isinstance(error, ValueError) else "Image Base64 PNG, JPEG ou WebP illisible."
+            raise MCPError(code=INVALID_PARAMS, message=message) from error
+        return {"image": image, "created": created}
+
+    @mcp.tool()
+    async def get_image(image_id: str) -> dict:
+        """Obtenir un visuel par son identifiant SHA-256."""
+        if not IMAGE_ID.fullmatch(image_id):
+            raise MCPError(code=INVALID_PARAMS, message="Identifiant d’image invalide.")
+        image = await run_in_threadpool(gallery.get, image_id)
+        if not image:
+            raise MCPError(code=INVALID_PARAMS, message="Image inconnue.")
+        return {"image": image}
+
+    @mcp.tool()
+    async def update_image(
+        image_id: str, title: str | None = None, description: str | None = None,
+        tags: list[str] | None = None, kind: str | None = None, style: str | None = None,
+        subject: str | None = None, source: str | None = None, license: str | None = None,
+        course: str | None = None,
+    ) -> dict:
+        """Modifier les métadonnées d’un visuel existant, sans remplacer son fichier."""
+        if not IMAGE_ID.fullmatch(image_id):
+            raise MCPError(code=INVALID_PARAMS, message="Identifiant d’image invalide.")
+        try:
+            image = await run_in_threadpool(gallery.update, image_id, {
+                "title": title, "description": description,
+                "tags": None if tags is None else ",".join(tags), "kind": kind,
+                "style": style, "subject": subject, "source": source,
+                "license": license, "course": course,
+            })
+        except ValueError as error:
+            raise MCPError(code=INVALID_PARAMS, message=str(error)) from error
+        if not image:
+            raise MCPError(code=INVALID_PARAMS, message="Image inconnue.")
+        return {"image": image}
 
     def protected(endpoint):
         async def handler(request):

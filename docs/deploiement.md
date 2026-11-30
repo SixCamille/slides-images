@@ -31,7 +31,7 @@ WantedBy=multi-user.target
 ```nginx
 access_log off;
 error_log /dev/null crit;
-client_max_body_size 13m;
+client_max_body_size 18m;
 
 location / {
     proxy_pass http://127.0.0.1:8102;
@@ -42,7 +42,7 @@ location / {
 }
 ```
 
-6. Exécuter `nginx -t`, recharger Nginx, puis lancer `systemctl daemon-reload` et `systemctl enable --now slide-gallery`. Vérifier la page protégée, un import, l’URL d’un original et la recherche MCP depuis l’extérieur. Tester une URL MCP avec un jeton factice et examiner les journaux pour vérifier que cette valeur n’y figure pas.
+6. Exécuter `nginx -t`, recharger Nginx, puis lancer `systemctl daemon-reload` et `systemctl enable --now slide-gallery`. Vérifier la page protégée, un import, l’URL d’un original, puis la recherche, l’import, la lecture et la mise à jour MCP depuis l’extérieur. La limite de 18 Mio laisse passer l’encodage Base64 d’un original de 12 Mio. Tester une URL MCP avec un jeton factice et examiner les journaux pour vérifier que cette valeur n’y figure pas.
 7. Pour mettre à jour, prendre une sauvegarde, récupérer le commit voulu, installer ses dépendances et redémarrer le service. En cas de régression applicative, revenir au dernier commit validé et redémarrer. Pour changer le jeton MCP, modifier le fichier d’environnement, redémarrer, puis remplacer l’URL dans les clients.
 
 ## Sauvegarde et restauration
