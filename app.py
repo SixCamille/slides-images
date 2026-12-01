@@ -1,4 +1,5 @@
 import hashlib
+import json
 import os
 import re
 import secrets
@@ -6,6 +7,7 @@ from base64 import b64decode, b64encode
 from binascii import Error as Base64Error
 from pathlib import Path
 from urllib.parse import urlsplit
+from urllib.request import Request, urlopen
 
 import yaml
 from PIL import Image
@@ -15,7 +17,8 @@ from mcp.server.skills import Skills
 from mcp.server.transport_security import TransportSecuritySettings
 from mcp.shared.exceptions import MCPError
 from mcp.shared.skills import GetSkillResult, ListSkillsResult, Skill, SkillResource
-from mcp.types import INVALID_PARAMS
+from mcp.types import INVALID_PARAMS, CallToolResult, ImageContent, TextContent, ToolAnnotations
+from pydantic import BaseModel, ConfigDict
 from starlette.concurrency import run_in_threadpool
 from starlette.responses import FileResponse, JSONResponse, Response
 from starlette.routing import Route
@@ -28,6 +31,43 @@ IMAGE_PATH = re.compile(r"[0-9a-f]{64}\.(?:png|jpg|webp|thumb\.webp)")
 IMAGE_ID = re.compile(r"[0-9a-f]{64}")
 DATA_URI = re.compile(r"data:image/(?:png|jpeg|webp);base64,", re.IGNORECASE)
 MAX_BASE64 = ((MAX_IMAGE + 2) // 3) * 4
+MIME_TYPES = {"png": "image/png", "jpg": "image/jpeg", "webp": "image/webp"}
+
+
+class OpenAIFile(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    download_url: str
+    file_id: str
+    mime_type: str = ""
+    file_name: str = ""
+
+
+def download_image(url):
+    """Télécharger un fichier temporaire fourni par le client MCP, avec une taille bornée."""
+    location = urlsplit(url)
+    if (
+        location.scheme not in {"https", "http"} or not location.hostname
+        or location.username or location.password
+        or (location.scheme == "http" and location.hostname not in {"localhost", "127.0.0.1"})
+    ):
+        raise ValueError("L’URL de téléchargement du fichier est invalide.")
+    request = Request(url, headers={"User-Agent": "slides-images/1.0"})
+    with urlopen(request, timeout=30) as response:
+        final = urlsplit(response.geturl())
+        if (
+            final.scheme not in {"https", "http"} or not final.hostname
+            or final.username or final.password
+            or (final.scheme == "http" and final.hostname not in {"localhost", "127.0.0.1"})
+        ):
+            raise ValueError("La redirection du fichier est invalide.")
+        length = response.headers.get("Content-Length")
+        if length and int(length) > MAX_IMAGE:
+            raise ValueError("Le fichier dépasse 12 Mio.")
+        data = response.read(MAX_IMAGE + 1)
+    if len(data) > MAX_IMAGE:
+        raise ValueError("Le fichier dépasse 12 Mio.")
+    return data
 
 
 def create_app():
@@ -70,6 +110,38 @@ def create_app():
         images = await run_in_threadpool(gallery.search, query, tags, style, subject, format, kind, limit, offset)
         return {"images": images}
 
+    @mcp.tool(annotations=ToolAnnotations(read_only_hint=True, open_world_hint=False))
+    async def list_images(limit: int = 30, offset: int = 0) -> dict:
+        """Lister les visuels de la galerie, du plus récent au plus ancien."""
+        images = await run_in_threadpool(gallery.search, limit=limit, offset=offset)
+        return {"images": images}
+
+    @mcp.tool(
+        meta={"openai/fileParams": ["image"]},
+        annotations=ToolAnnotations(
+            read_only_hint=False, destructive_hint=False, idempotent_hint=True, open_world_hint=True,
+        ),
+    )
+    async def upload_image(
+        image: OpenAIFile, title: str, kind: str = "illustration",
+        description: str = "", tags: list[str] | None = None, style: str = "",
+        subject: str = "", source: str = "", license: str = "", course: str = "",
+    ) -> dict:
+        """Ajouter une image générée ou jointe dans ChatGPT, transmise comme paramètre fichier."""
+        if not image.download_url.strip() or not image.file_id.strip():
+            raise MCPError(code=INVALID_PARAMS, message="Le fichier doit contenir download_url et file_id.")
+        try:
+            data = await run_in_threadpool(download_image, image.download_url)
+            item, created = await run_in_threadpool(gallery.add, data, {
+                "title": title, "description": description, "tags": ",".join(tags or []),
+                "kind": kind, "style": style, "subject": subject, "source": source,
+                "license": license, "course": course,
+            })
+        except (ValueError, OSError, SyntaxError, Image.DecompressionBombError) as error:
+            message = str(error) if isinstance(error, ValueError) else "Image PNG, JPEG ou WebP illisible."
+            raise MCPError(code=INVALID_PARAMS, message=message) from error
+        return {"image": item, "created": created, "file_id": image.file_id}
+
     @mcp.tool()
     async def import_image(
         image_base64: str, title: str, kind: str = "illustration",
@@ -93,14 +165,22 @@ def create_app():
         return {"image": image, "created": created}
 
     @mcp.tool()
-    async def get_image(image_id: str) -> dict:
-        """Obtenir un visuel par son identifiant SHA-256."""
+    async def get_image(image_id: str) -> CallToolResult:
+        """Obtenir les métadonnées et le contenu d’un visuel par son identifiant SHA-256."""
         if not IMAGE_ID.fullmatch(image_id):
             raise MCPError(code=INVALID_PARAMS, message="Identifiant d’image invalide.")
-        image = await run_in_threadpool(gallery.get, image_id)
-        if not image:
+        result = await run_in_threadpool(gallery.read, image_id)
+        if not result:
             raise MCPError(code=INVALID_PARAMS, message="Image inconnue.")
-        return {"image": image}
+        image, data = result
+        structured = {"image": image}
+        return CallToolResult(
+            content=[
+                TextContent(type="text", text=json.dumps(structured, ensure_ascii=False)),
+                ImageContent(type="image", data=b64encode(data).decode(), mime_type=MIME_TYPES[image["format"]]),
+            ],
+            structured_content=structured,
+        )
 
     @mcp.tool()
     async def update_image(
@@ -153,7 +233,8 @@ def create_app():
         if not IMAGE_PATH.fullmatch(name) or not (gallery.files / name).is_file():
             return Response(status_code=404)
         filename = name if "download" in request.query_params else None
-        return FileResponse(gallery.files / name, filename=filename)
+        extension = "webp" if name.endswith(".webp") else name.rsplit(".", 1)[-1]
+        return FileResponse(gallery.files / name, filename=filename, media_type=MIME_TYPES[extension])
 
     async def browse(request):
         values = request.query_params

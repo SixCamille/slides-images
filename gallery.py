@@ -55,6 +55,16 @@ class Gallery:
             row = db.execute("SELECT * FROM images WHERE id = ?", (image_id,)).fetchone()
         return self.result(row) if row else None
 
+    def read(self, image_id):
+        image = self.get(image_id)
+        if not image:
+            return None
+        path = self.files / f"{image_id}.{image['format']}"
+        try:
+            return image, path.read_bytes()
+        except FileNotFoundError:
+            return None
+
     def search(self, query="", tags=None, style="", subject="", format="", kind="", limit=30, offset=0):
         where, params = [], []
         searchable = "title || ' ' || description || ' ' || tags || ' ' || subject || ' ' || style || ' ' || course"
@@ -135,12 +145,14 @@ class Gallery:
         return values
 
     def write_image(self, name, content):
-        with tempfile.NamedTemporaryFile(dir=self.files, delete=False) as temporary:
-            path = Path(temporary.name)
-            try:
+        path = None
+        try:
+            with tempfile.NamedTemporaryFile(dir=self.files, delete=False) as temporary:
+                path = Path(temporary.name)
                 temporary.write(content)
                 temporary.flush()
                 os.fsync(temporary.fileno())
-                os.replace(path, self.files / name)
-            finally:
+            os.replace(path, self.files / name)
+        finally:
+            if path:
                 path.unlink(missing_ok=True)

@@ -1,6 +1,6 @@
 # Visuels pour les slides
 
-Galerie privée d’illustrations et de captures d’écran. Le connecteur MCP dédié fournit `search_images`, `import_image`, `get_image` et `update_image`, et distribue [slide-image](SKILLS/slide-image/SKILL.md) via SEP-2640. Sur un client sans cette extension, installer le même dossier de skill localement et connecter le MCP.
+Galerie privée d’illustrations et de captures d’écran. Le connecteur MCP dédié fournit `list_images`, `search_images`, `upload_image`, `import_image`, `get_image` et `update_image`, et distribue [slide-image](SKILLS/slide-image/SKILL.md) via SEP-2640. Sur un client sans cette extension, installer le même dossier de skill localement et connecter le MCP.
 
 ## Démarrage local
 
@@ -27,7 +27,7 @@ Ouvrir `http://127.0.0.1:8000` et saisir l’identifiant et le mot de passe de l
 
 L’import accepte PNG, JPEG et WebP fixes jusqu’à 12 Mio par fichier. Pour un lot, le titre vient de chaque nom de fichier et les autres métadonnées sont communes. Un fichier identique conserve son URL et ses métadonnées. Pour utiliser un original dans un éditeur de slides, télécharger le fichier depuis sa fiche.
 
-L’outil MCP `import_image` reçoit le fichier sous forme de chaîne Base64 brute ou de data URI. `get_image` lit une entrée à partir de son identifiant SHA-256. `update_image` modifie uniquement ses métadonnées : remplacer le fichier revient à importer un nouveau visuel, avec un nouvel identifiant.
+L’outil MCP `upload_image` reçoit directement une image générée ou jointe dans ChatGPT grâce au paramètre fichier `openai/fileParams`. `import_image` reste disponible comme solution de repli Base64. `list_images` parcourt la galerie, `get_image` renvoie les métadonnées et le contenu du fichier, et `update_image` modifie uniquement les métadonnées. Remplacer le fichier revient à envoyer un nouveau visuel, avec un nouvel identifiant.
 
 ```sh
 python -m unittest discover -s tests

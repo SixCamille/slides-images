@@ -111,11 +111,35 @@ class GalleryTest(unittest.TestCase):
 
     def test_standard_mcp_search(self):
         self.upload("Loupe")
-        names = [tool["name"] for tool in self.rpc("tools/list")["result"]["tools"]]
-        self.assertEqual(names, ["search_images", "import_image", "get_image", "update_image"])
+        tools = self.rpc("tools/list")["result"]["tools"]
+        names = [tool["name"] for tool in tools]
+        self.assertEqual(names, [
+            "search_images", "list_images", "upload_image", "import_image", "get_image", "update_image",
+        ])
+        upload = next(tool for tool in tools if tool["name"] == "upload_image")
+        self.assertEqual(upload["_meta"]["openai/fileParams"], ["image"])
+        self.assertEqual(upload["inputSchema"]["properties"]["image"]["$ref"], "#/$defs/OpenAIFile")
         for query, expected in (("loupe", 1), ("introuvable", 0)):
             response = self.rpc("tools/call", {"name": "search_images", "arguments": {"query": query}})
             self.assertEqual(len(response["result"]["structuredContent"]["images"]), expected)
+        listed = self.rpc("tools/call", {"name": "list_images", "arguments": {}})
+        self.assertEqual([image["title"] for image in listed["result"]["structuredContent"]["images"]], ["Loupe"])
+
+    def test_mcp_upload_from_chatgpt_file(self):
+        buffer = io.BytesIO()
+        Image.new("RGB", (18, 14), (80, 120, 200)).save(buffer, "JPEG")
+        with patch("app.download_image", return_value=buffer.getvalue()) as download:
+            uploaded = self.rpc("tools/call", {"name": "upload_image", "arguments": {
+                "image": {
+                    "download_url": "https://files.openai.example/temporary-image",
+                    "file_id": "file_123", "mime_type": "image/jpeg", "file_name": "bleu.jpg",
+                },
+                "title": "Rectangle bleu", "tags": ["bleu"], "kind": "illustration",
+            }})["result"]["structuredContent"]
+        download.assert_called_once_with("https://files.openai.example/temporary-image")
+        self.assertTrue(uploaded["created"])
+        self.assertEqual(uploaded["file_id"], "file_123")
+        self.assertEqual(uploaded["image"]["format"], "jpg")
 
     def test_mcp_import_get_and_update(self):
         buffer = io.BytesIO()
@@ -131,7 +155,11 @@ class GalleryTest(unittest.TestCase):
 
         fetched = self.rpc("tools/call", {"name": "get_image", "arguments": {
             "image_id": image_id,
-        }})["result"]["structuredContent"]["image"]
+        }})["result"]
+        self.assertEqual(fetched["content"][1]["type"], "image")
+        self.assertEqual(fetched["content"][1]["mimeType"], "image/png")
+        self.assertEqual(fetched["content"][1]["data"], encoded)
+        fetched = fetched["structuredContent"]["image"]
         self.assertEqual(fetched["title"], "Tirelire rose")
         self.assertEqual(fetched["tags"], ["argent", "cochon"])
 
