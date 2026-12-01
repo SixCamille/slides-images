@@ -2,6 +2,8 @@
 
 Galerie privée d’illustrations et de captures d’écran. Le connecteur MCP dédié fournit `list_images`, `search_images`, `upload_image`, `import_image`, `get_image` et `update_image`, et distribue [slide-image](SKILLS/slide-image/SKILL.md) via SEP-2640. Sur un client sans cette extension, installer le même dossier de skill localement et connecter le MCP.
 
+Le manifeste SEP-2640 énumère et signe tous les fichiers du dossier du skill, y compris les métadonnées d’interface `agents/openai.yaml` et les ressources de `assets/`. Chaque fichier est exposé sous une URI sœur `skill://slide-image/...` et reste lisible avec `resources/read`.
+
 ## Démarrage local
 
 Python 3.11+, Git et un environnement virtuel.

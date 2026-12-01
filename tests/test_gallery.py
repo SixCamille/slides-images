@@ -103,11 +103,25 @@ class GalleryTest(unittest.TestCase):
         self.assertEqual(listing[0]["uri"], SKILL_URI)
         entry = self.rpc("skills/get", {"uri": SKILL_URI}, version=version)["result"]["skill"]
         self.assertEqual(entry, listing[0])
+        self.assertEqual(
+            [resource["uri"] for resource in entry["resources"]],
+            [
+                SKILL_URI,
+                "skill://slide-image/agents/openai.yaml",
+                "skill://slide-image/assets/icon.svg",
+            ],
+        )
         unknown = self.rpc("skills/get", {"uri": "skill://unknown/SKILL.md"}, version=version)
         self.assertEqual(unknown["error"]["code"], -32602)
-        file = self.rpc("resources/read", {"uri": SKILL_URI}, version=version)["result"]["contents"][0]
-        self.assertEqual(entry["resources"][0]["digest"], "sha256:" + hashlib.sha256(file["text"].encode()).hexdigest())
-        self.assertEqual(entry["resources"][0]["size"], len(file["text"].encode()))
+        for manifest in entry["resources"]:
+            file = self.rpc("resources/read", {"uri": manifest["uri"]}, version=version)["result"]["contents"][0]
+            content = file["text"].encode()
+            self.assertEqual(manifest["digest"], "sha256:" + hashlib.sha256(content).hexdigest())
+            self.assertEqual(manifest["size"], len(content))
+        interface = self.rpc("resources/read", {
+            "uri": "skill://slide-image/agents/openai.yaml",
+        }, version=version)["result"]["contents"][0]["text"]
+        self.assertIn('default_prompt: "Utilise $slide-image', interface)
 
     def test_standard_mcp_search(self):
         self.upload("Loupe")

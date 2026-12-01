@@ -1,0 +1,9 @@
+interface:
+  display_name: "Slide Image"
+  short_description: "Illustrations en papier découpé pour slides"
+  default_prompt: "Utilise $slide-image pour créer cette illustration sur fond transparent."
+  icon_small: "./assets/icon.svg"
+  icon_large: "./assets/icon.svg"
+  brand_color: "#FEBD08"
+policy:
+  allow_implicit_invocation: true

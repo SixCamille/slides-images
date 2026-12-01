@@ -12,7 +12,7 @@ from urllib.request import Request, urlopen
 import yaml
 from PIL import Image
 from mcp.server.mcpserver import MCPServer
-from mcp.server.mcpserver.resources import TextResource
+from mcp.server.mcpserver.resources import BinaryResource, TextResource
 from mcp.server.skills import Skills
 from mcp.server.transport_security import TransportSecuritySettings
 from mcp.shared.exceptions import MCPError
@@ -26,7 +26,12 @@ from starlette.routing import Route
 from gallery import MAX_IMAGE, Gallery
 
 ROOT = Path(__file__).resolve().parent
+SKILL_ROOT = ROOT / "SKILLS/slide-image"
 SKILL_URI = "skill://slide-image/SKILL.md"
+SKILL_MIME_TYPES = {
+    ".md": "text/markdown", ".yaml": "application/yaml", ".yml": "application/yaml",
+    ".svg": "image/svg+xml", ".json": "application/json", ".txt": "text/plain",
+}
 IMAGE_PATH = re.compile(r"[0-9a-f]{64}\.(?:png|jpg|webp|thumb\.webp)")
 IMAGE_ID = re.compile(r"[0-9a-f]{64}")
 DATA_URI = re.compile(r"data:image/(?:png|jpeg|webp);base64,", re.IGNORECASE)
@@ -70,6 +75,43 @@ def download_image(url):
     return data
 
 
+def load_skill():
+    """Charger un skill SEP-2640 complet et figer son manifeste au démarrage."""
+    files = {}
+    paths = [path for path in SKILL_ROOT.rglob("*") if path.is_file()]
+    paths.sort(key=lambda path: (
+        path.relative_to(SKILL_ROOT).as_posix() != "SKILL.md",
+        path.relative_to(SKILL_ROOT).as_posix(),
+    ))
+    for path in paths:
+        files[path.relative_to(SKILL_ROOT).as_posix()] = path.read_bytes()
+    if "SKILL.md" not in files:
+        raise ValueError("Le skill slide-image doit contenir SKILL.md.")
+    skill_text = files["SKILL.md"].decode()
+    sections = skill_text.split("---", 2)
+    if len(sections) != 3 or sections[0].strip():
+        raise ValueError("Le frontmatter de SKILL.md est invalide.")
+    frontmatter = yaml.safe_load(sections[1])
+    if not isinstance(frontmatter, dict):
+        raise ValueError("Le frontmatter de SKILL.md doit être un objet YAML.")
+
+    manifest = []
+    served = []
+    for relative, content in files.items():
+        uri = f"skill://slide-image/{relative}"
+        mime_type = SKILL_MIME_TYPES.get(Path(relative).suffix.lower(), "application/octet-stream")
+        manifest.append(SkillResource(
+            uri=uri, digest=f"sha256:{hashlib.sha256(content).hexdigest()}", size=len(content),
+        ))
+        try:
+            text = content.decode()
+        except UnicodeDecodeError:
+            served.append(BinaryResource(uri=uri, name=relative, mime_type=mime_type, data=content))
+        else:
+            served.append(TextResource(uri=uri, name=relative, mime_type=mime_type, text=text))
+    return Skill(uri=SKILL_URI, frontmatter=frontmatter, resources=manifest), served
+
+
 def create_app():
     public_url = os.environ["GALLERY_URL"].rstrip("/")
     authority = urlsplit(public_url)
@@ -83,12 +125,7 @@ def create_app():
         raise ValueError("Configurer un jeton MCP aléatoire et un mot de passe.")
     basic = b"Basic " + b64encode(f"{os.getenv('GALLERY_USER', 'camille')}:{password}".encode())
     gallery = Gallery(os.environ["GALLERY_DATA"], public_url)
-    raw_skill = (ROOT / "SKILLS/slide-image/SKILL.md").read_bytes()
-    skill_text = raw_skill.decode()
-    frontmatter = yaml.safe_load(skill_text.split("---", 2)[1])
-    entry = Skill(uri=SKILL_URI, frontmatter=frontmatter, resources=[
-        SkillResource(uri=SKILL_URI, digest=f"sha256:{hashlib.sha256(raw_skill).hexdigest()}", size=len(raw_skill))
-    ])
+    entry, skill_resources = load_skill()
 
     async def list_skills(context, params):
         return ListSkillsResult(skills=[entry])
@@ -99,7 +136,8 @@ def create_app():
         return GetSkillResult(skill=entry)
 
     mcp = MCPServer("Visuels pour les slides", extensions=[Skills(list_skills=list_skills, get_skill=get_skill)])
-    mcp.add_resource(TextResource(uri=SKILL_URI, name="SKILL.md", mime_type="text/markdown", text=skill_text))
+    for resource in skill_resources:
+        mcp.add_resource(resource)
 
     @mcp.tool()
     async def search_images(

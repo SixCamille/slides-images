@@ -5,7 +5,13 @@ description: Générer ou retoucher une illustration de diapositive dans le styl
 
 # Slide Image
 
-Pour un visuel de cours, appeler `search_images` et proposer un résultat s’il convient. Utiliser `list_images` pour parcourir les ajouts récents, `get_image` pour relire précisément une entrée connue et voir son contenu, et `update_image` pour corriger ses métadonnées. Si aucun résultat ne convient, ou si une création ou une retouche est explicitement demandée, utiliser l’outil d’image du client lorsqu’il est disponible. Si la galerie exige un mot de passe, ouvrir le lien dans le navigateur ou télécharger l’original pour la diapositive. Après génération, proposer l’import dans la galerie et attendre la sélection de Camille. Après son accord, appeler `upload_image` avec le fichier sélectionné, un titre descriptif, le type `illustration` et les métadonnées utiles. Utiliser `import_image` en Base64 uniquement si le client ne prend pas en charge les paramètres fichier. Ne jamais importer automatiquement une variante que Camille n’a pas sélectionnée.
+## Galerie
+
+Commencer par `search_images` et proposer un résultat existant s’il convient. Utiliser `list_images` pour parcourir les ajouts récents, `get_image` pour examiner une entrée et son contenu, et `update_image` pour corriger ses métadonnées.
+
+Si aucun résultat ne convient, ou si une création ou une retouche est demandée, utiliser l’outil d’image du client. Après génération, proposer l’ajout à la galerie et attendre que Camille sélectionne la variante. Après son accord, appeler `upload_image` avec le fichier choisi, un titre descriptif, le type `illustration` et les métadonnées utiles. Utiliser `import_image` en Base64 seulement si le client ne prend pas en charge les paramètres fichier. Ne jamais importer automatiquement une variante non sélectionnée.
+
+## Direction artistique
 
 - Transformer l'idée en un objet, un personnage ou une action lisible d'un coup d'œil. Regrouper les éléments d'une scène autour d'un seul point focal. Garder une marge transparente autour du sujet et adapter l'orientation à la place disponible sur la diapo.
 - Construire le sujet avec de grandes formes de papier ou de carton mat, découpées et superposées. Rendre visibles le grain fin, les bords découpés et les petites ombres de contact entre les couches. Si un effet clay est demandé, l'exprimer par un léger arrondi des bords. Garder la matière papier dominante.
