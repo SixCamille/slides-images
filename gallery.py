@@ -133,6 +133,39 @@ class Gallery:
             )
         return self.result({"id": image_id, "format": existing["format"], **values})
 
+    def delete(self, image_id):
+        with closing(self.connect()) as db:
+            db.execute("BEGIN IMMEDIATE")
+            existing = db.execute("SELECT * FROM images WHERE id = ?", (image_id,)).fetchone()
+            if not existing:
+                db.rollback()
+                return None
+
+            image = self.result(existing)
+            staged = []
+            try:
+                for name in (f"{image_id}.{existing['format']}", f"{image_id}.thumb.webp"):
+                    source = self.files / name
+                    if not source.exists():
+                        continue
+                    with tempfile.NamedTemporaryFile(dir=self.files, delete=False) as temporary:
+                        destination = Path(temporary.name)
+                    destination.unlink()
+                    os.replace(source, destination)
+                    staged.append((source, destination))
+                db.execute("DELETE FROM images WHERE id = ?", (image_id,))
+                db.commit()
+            except BaseException:
+                db.rollback()
+                for source, destination in reversed(staged):
+                    if destination.exists():
+                        os.replace(destination, source)
+                raise
+
+        for _, destination in staged:
+            destination.unlink(missing_ok=True)
+        return image
+
     def metadata(self, metadata):
         values = {field: str(metadata.get(field, "")).strip() for field in FIELDS}
         if not values["title"] or values["kind"] not in {"illustration", "capture"}:

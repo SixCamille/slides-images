@@ -7,7 +7,7 @@ description: Générer ou retoucher une illustration de diapositive dans le styl
 
 ## Galerie
 
-Commencer par `search_images` et proposer un résultat existant s’il convient. Utiliser `list_images` pour parcourir les ajouts récents, `get_image` pour examiner une entrée et son contenu, et `update_image` pour corriger ses métadonnées.
+Commencer par `search_images` et proposer un résultat existant s’il convient. Utiliser `list_images` pour parcourir les ajouts récents, `get_image` pour examiner une entrée et son contenu, et `update_image` pour corriger ses métadonnées. Appeler `delete_image` uniquement quand Camille demande explicitement de supprimer un visuel.
 
 Si aucun résultat ne convient, ou si une création ou une retouche est demandée, utiliser l’outil d’image du client. Après génération, proposer l’ajout à la galerie et attendre que Camille sélectionne la variante. Après son accord, appeler `upload_image` avec le fichier choisi, un titre descriptif, le type `illustration` et les métadonnées utiles. Utiliser `import_image` en Base64 seulement si le client ne prend pas en charge les paramètres fichier. Ne jamais importer automatiquement une variante non sélectionnée.
 

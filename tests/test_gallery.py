@@ -129,10 +129,14 @@ class GalleryTest(unittest.TestCase):
         names = [tool["name"] for tool in tools]
         self.assertEqual(names, [
             "search_images", "list_images", "upload_image", "import_image", "get_image", "update_image",
+            "delete_image",
         ])
         upload = next(tool for tool in tools if tool["name"] == "upload_image")
         self.assertEqual(upload["_meta"]["openai/fileParams"], ["image"])
         self.assertEqual(upload["inputSchema"]["properties"]["image"]["$ref"], "#/$defs/OpenAIFile")
+        deletion = next(tool for tool in tools if tool["name"] == "delete_image")
+        self.assertTrue(deletion["annotations"]["destructiveHint"])
+        self.assertFalse(deletion["annotations"]["readOnlyHint"])
         for query, expected in (("loupe", 1), ("introuvable", 0)):
             response = self.rpc("tools/call", {"name": "search_images", "arguments": {"query": query}})
             self.assertEqual(len(response["result"]["structuredContent"]["images"]), expected)
@@ -193,6 +197,21 @@ class GalleryTest(unittest.TestCase):
         }})["result"]["structuredContent"]
         self.assertFalse(duplicate["created"])
         self.assertEqual(duplicate["image"]["title"], "Tirelire cochon rose")
+
+        deleted = self.rpc("tools/call", {"name": "delete_image", "arguments": {
+            "image_id": image_id,
+        }})["result"]["structuredContent"]["deleted_image"]
+        self.assertEqual(deleted["id"], image_id)
+        self.assertEqual(self.client.get(updated["url"], auth=AUTH).status_code, 404)
+        self.assertEqual(self.client.get(updated["thumbnail_url"], auth=AUTH).status_code, 404)
+        self.assertEqual(self.client.get("/api/images", auth=AUTH).json()["images"], [])
+        self.assertFalse((self.data / "images" / f"{image_id}.png").exists())
+        self.assertFalse((self.data / "images" / f"{image_id}.thumb.webp").exists())
+
+        unknown_delete = self.rpc("tools/call", {"name": "delete_image", "arguments": {
+            "image_id": image_id,
+        }})["error"]
+        self.assertEqual(unknown_delete["code"], -32602)
 
     def test_mcp_image_tools_reject_invalid_input(self):
         invalid_import = self.rpc("tools/call", {"name": "import_image", "arguments": {

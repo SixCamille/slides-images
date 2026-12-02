@@ -243,6 +243,18 @@ def create_app():
             raise MCPError(code=INVALID_PARAMS, message="Image inconnue.")
         return {"image": image}
 
+    @mcp.tool(annotations=ToolAnnotations(
+        read_only_hint=False, destructive_hint=True, idempotent_hint=False, open_world_hint=False,
+    ))
+    async def delete_image(image_id: str) -> dict:
+        """Supprimer définitivement un visuel, sa miniature et ses métadonnées."""
+        if not IMAGE_ID.fullmatch(image_id):
+            raise MCPError(code=INVALID_PARAMS, message="Identifiant d’image invalide.")
+        image = await run_in_threadpool(gallery.delete, image_id)
+        if not image:
+            raise MCPError(code=INVALID_PARAMS, message="Image inconnue.")
+        return {"deleted_image": image}
+
     def protected(endpoint):
         async def handler(request):
             authorization = request.headers.get("authorization", "").encode("latin-1")
