@@ -124,6 +124,17 @@ class GalleryTest(unittest.TestCase):
         }, version=version)["result"]["contents"][0]["text"]
         self.assertIn('default_prompt: "Utilise $slide-image', interface)
 
+        rules = self.rpc("tools/call", {"name": "get_image_rules", "arguments": {}}, version=version)
+        skill_text = self.rpc("resources/read", {"uri": SKILL_URI}, version=version)["result"]["contents"][0]["text"]
+        self.assertEqual(rules["result"]["content"][0]["text"], skill_text)
+        for expected in (
+            "déclenche par défaut la création puis la publication",
+            "demande explicitement de créer sans publier",
+            "recherche d’image existante",
+            "sans produire ni importer de visuel de substitution",
+        ):
+            self.assertIn(expected, skill_text)
+
     def test_standard_mcp_search(self):
         self.upload("Loupe")
         tools = self.rpc("tools/list")["result"]["tools"]
@@ -152,7 +163,10 @@ class GalleryTest(unittest.TestCase):
         listed = self.rpc("tools/call", {"name": "list_images", "arguments": {}})
         self.assertEqual([image["title"] for image in listed["result"]["structuredContent"]["images"]], ["Loupe"])
         rules_result = self.rpc("tools/call", {"name": "get_image_rules", "arguments": {}})
-        self.assertEqual(rules_result["result"]["content"][0]["text"], SKILL_ROOT.joinpath("SKILL.md").read_text(encoding="utf-8"))
+        self.assertEqual(
+            rules_result["result"]["content"][0]["text"],
+            SKILL_ROOT.joinpath("SKILL.md").read_bytes().decode("utf-8"),
+        )
         invalid_rules = self.rpc("tools/call", {"name": "get_image_rules", "arguments": "invalid"})
         self.assertEqual(invalid_rules["error"]["code"], -32602)
 

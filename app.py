@@ -157,7 +157,7 @@ def create_app():
     @mcp.tool(annotations=ToolAnnotations(read_only_hint=True, open_world_hint=False))
     async def get_image_rules() -> str:
         """Récupérer les règles obligatoires avant toute création ou retouche d'image."""
-        return (SKILL_ROOT / "SKILL.md").read_text(encoding="utf-8")
+        return (SKILL_ROOT / "SKILL.md").read_bytes().decode("utf-8")
 
     @mcp.tool(annotations=ToolAnnotations(read_only_hint=True, open_world_hint=False))
     async def search_images(

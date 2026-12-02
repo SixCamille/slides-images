@@ -1,8 +1,8 @@
 # Visuels pour les slides
 
-Galerie privée d’illustrations et de captures d’écran. Le connecteur MCP dédié fournit `get_image_rules`, `list_images`, `search_images`, `upload_image`, `import_image`, `get_image`, `update_image` et `delete_image`, et distribue [slide-image](SKILLS/slide-image/SKILL.md) via SEP-2640. Le plugin privé MCP Images Slides embarque également ce même dossier de skill pour les clients qui ne chargent pas SEP-2640.
+Galerie privée d’illustrations et de captures d’écran. Le connecteur MCP dédié fournit `get_image_rules`, `list_images`, `search_images`, `upload_image`, `import_image`, `get_image`, `update_image` et `delete_image`, et distribue [slide-image](SKILLS/slide-image/SKILL.md) via SEP-2640.
 
-Le manifeste SEP-2640 énumère et signe tous les fichiers du dossier du skill, y compris les métadonnées d’interface `agents/openai.yaml` et les ressources de `assets/`. Chaque fichier est exposé sous une URI sœur `skill://slide-image/...` et reste lisible avec `resources/read`.
+Le dossier `SKILLS/slide-image` reste la source unique du skill métier et vit avec le serveur MCP. Son manifeste SEP-2640 énumère et signe tous ses fichiers, y compris les métadonnées d’interface `agents/openai.yaml` et les ressources de `assets/`. Chaque fichier est exposé sous une URI sœur `skill://slide-image/...` et reste lisible avec `resources/read`. `get_image_rules` fournit en plus les instructions complètes aux clients qui n’activent pas l’extension SEP-2640, sans maintenir une seconde copie du skill.
 
 ## Démarrage local
 
