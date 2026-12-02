@@ -134,6 +134,10 @@ class GalleryTest(unittest.TestCase):
         upload = next(tool for tool in tools if tool["name"] == "upload_image")
         self.assertEqual(upload["_meta"]["openai/fileParams"], ["image"])
         self.assertEqual(upload["inputSchema"]["properties"]["image"]["$ref"], "#/$defs/OpenAIFile")
+        for name in ("search_images", "list_images", "get_image"):
+            reading = next(tool for tool in tools if tool["name"] == name)
+            self.assertTrue(reading["annotations"]["readOnlyHint"])
+            self.assertFalse(reading["annotations"]["openWorldHint"])
         deletion = next(tool for tool in tools if tool["name"] == "delete_image")
         self.assertTrue(deletion["annotations"]["destructiveHint"])
         self.assertFalse(deletion["annotations"]["readOnlyHint"])

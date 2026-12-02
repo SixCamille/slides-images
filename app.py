@@ -139,7 +139,7 @@ def create_app():
     for resource in skill_resources:
         mcp.add_resource(resource)
 
-    @mcp.tool()
+    @mcp.tool(annotations=ToolAnnotations(read_only_hint=True, open_world_hint=False))
     async def search_images(
         query: str = "", tags: list[str] | None = None, style: str = "", subject: str = "",
         format: str = "", kind: str = "", limit: int = 30, offset: int = 0,
@@ -202,7 +202,7 @@ def create_app():
             raise MCPError(code=INVALID_PARAMS, message=message) from error
         return {"image": image, "created": created}
 
-    @mcp.tool()
+    @mcp.tool(annotations=ToolAnnotations(read_only_hint=True, open_world_hint=False))
     async def get_image(image_id: str) -> CallToolResult:
         """Obtenir les métadonnées et le contenu d’un visuel par son identifiant SHA-256."""
         if not IMAGE_ID.fullmatch(image_id):
