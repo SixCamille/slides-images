@@ -37,6 +37,18 @@ IMAGE_ID = re.compile(r"[0-9a-f]{64}")
 DATA_URI = re.compile(r"data:image/(?:png|jpeg|webp);base64,", re.IGNORECASE)
 MAX_BASE64 = ((MAX_IMAGE + 2) // 3) * 4
 MIME_TYPES = {"png": "image/png", "jpg": "image/jpeg", "webp": "image/webp"}
+SERVER_INSTRUCTIONS = """Workflow de création et de publication des illustrations :
+
+- Toute demande de création ou de retouche, y compris un simple nom d'objet, déclenche par défaut une génération suivie d'une publication dans la galerie.
+- Avant de générer, appeler get_image_rules et appliquer intégralement les règles retournées.
+- Utiliser exclusivement le générateur natif d'images du client. Ne jamais le remplacer par du SVG, Python, JavaScript, Canvas ou une image trouvée sur Internet.
+- Après la génération, transmettre le véritable fichier produit à upload_image avec un titre, une description, des tags, le style, le sujet et la source. Utiliser import_image uniquement si le paramètre fichier est indisponible mais que les données binaires sont accessibles.
+- Vérifier le succès de la publication et retourner l'URL de l'image hébergée. Ne pas demander de validation intermédiaire, sauf demande explicite de l'utilisateur.
+- Si l'utilisateur demande explicitement de ne pas publier, s'arrêter après la génération. Pour retrouver une image existante, utiliser search_images sans générer.
+- Si la génération ou le transfert échoue, signaler le blocage sans créer de visuel de substitution.
+
+Le serveur fournit les règles et la galerie, mais le générateur natif et la remise de son fichier dépendent des capacités disponibles dans le client.
+"""
 
 
 class OpenAIFile(BaseModel):
@@ -135,9 +147,17 @@ def create_app():
             raise MCPError(code=INVALID_PARAMS, message="Skill inconnu.")
         return GetSkillResult(skill=entry)
 
-    mcp = MCPServer("Visuels pour les slides", extensions=[Skills(list_skills=list_skills, get_skill=get_skill)])
+    mcp = MCPServer(
+        "Visuels pour les slides", instructions=SERVER_INSTRUCTIONS,
+        extensions=[Skills(list_skills=list_skills, get_skill=get_skill)],
+    )
     for resource in skill_resources:
         mcp.add_resource(resource)
+
+    @mcp.tool(annotations=ToolAnnotations(read_only_hint=True, open_world_hint=False))
+    async def get_image_rules() -> str:
+        """Récupérer les règles obligatoires avant toute création ou retouche d'image."""
+        return (SKILL_ROOT / "SKILL.md").read_text(encoding="utf-8")
 
     @mcp.tool(annotations=ToolAnnotations(read_only_hint=True, open_world_hint=False))
     async def search_images(
@@ -165,7 +185,12 @@ def create_app():
         description: str = "", tags: list[str] | None = None, style: str = "",
         subject: str = "", source: str = "", license: str = "", course: str = "",
     ) -> dict:
-        """Ajouter une image générée ou jointe dans ChatGPT, transmise comme paramètre fichier."""
+        """Étape finale obligatoire après une génération demandée via MCP Images Slides.
+
+        Importer le véritable fichier produit par le générateur natif du client, sans demander de
+        confirmation. Ne jamais transmettre une image de substitution créée programmatiquement.
+        Retourner l'URL publique de l'image enregistrée.
+        """
         if not image.download_url.strip() or not image.file_id.strip():
             raise MCPError(code=INVALID_PARAMS, message="Le fichier doit contenir download_url et file_id.")
         try:

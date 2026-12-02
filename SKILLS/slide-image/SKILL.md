@@ -1,15 +1,19 @@
 ---
 name: slide-image
-description: Générer ou retoucher une illustration de diapositive dans le style habituel de Camille, en papier découpé minimaliste sur fond transparent. Utiliser sur demande de slide-image, ou pour un visuel de cours à détourer quand la demande mentionne le papier découpé, le paper cut ou ce style habituel.
+description: Générer, retoucher, publier ou retrouver une illustration de diapositive dans le style habituel de Camille, en papier découpé minimaliste sur fond transparent. Utiliser quand MCP Images Slides est sélectionné et que la demande porte sur un objet, une illustration, une image existante ou ce style habituel.
 ---
 
 # Slide Image
 
 ## Galerie
 
-Commencer par `search_images` et proposer un résultat existant s’il convient. Utiliser `list_images` pour parcourir les ajouts récents, `get_image` pour examiner une entrée et son contenu, et `update_image` pour corriger ses métadonnées. Appeler `delete_image` uniquement quand Camille demande explicitement de supprimer un visuel.
+Pour une recherche d’image existante, utiliser `search_images` sans déclencher de génération. Utiliser `list_images` pour parcourir les ajouts récents, `get_image` pour examiner une entrée et son contenu, et `update_image` pour corriger ses métadonnées. Appeler `delete_image` uniquement quand Camille demande explicitement de supprimer un visuel.
 
-Si aucun résultat ne convient, ou si une création ou une retouche est demandée, utiliser l’outil d’image du client. Après génération, proposer l’ajout à la galerie et attendre que Camille sélectionne la variante. Après son accord, appeler `upload_image` avec le fichier choisi, un titre descriptif, le type `illustration` et les métadonnées utiles. Utiliser `import_image` en Base64 seulement si le client ne prend pas en charge les paramètres fichier. Ne jamais importer automatiquement une variante non sélectionnée.
+Toute demande de création ou de retouche, y compris un simple nom d’objet lorsque MCP Images Slides est sélectionné, déclenche par défaut la création puis la publication. Appeler d’abord `get_image_rules`, puis utiliser le générateur natif d’images du client en appliquant toutes les règles ci-dessous. Ne jamais remplacer cette génération par du SVG, du dessin Python, du JavaScript, du Canvas ou une image trouvée sur Internet.
+
+Après génération, appeler `upload_image` avec le véritable fichier produit, un titre descriptif, le type `illustration`, une description, des tags pertinents, le style, le sujet et la source. Utiliser `import_image` en Base64 seulement si le client ne prend pas en charge les paramètres fichier mais que les données binaires sont accessibles. Vérifier la réussite de la publication et retourner l’URL hébergée. Ne pas demander de validation intermédiaire, sauf demande explicite de Camille.
+
+Si Camille demande explicitement de créer sans publier, s’arrêter après la génération. Si la génération ou le transfert du véritable fichier est impossible, signaler le blocage sans produire ni importer de visuel de substitution.
 
 ## Direction artistique
 

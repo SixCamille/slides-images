@@ -1,6 +1,6 @@
 # Visuels pour les slides
 
-Galerie privée d’illustrations et de captures d’écran. Le connecteur MCP dédié fournit `list_images`, `search_images`, `upload_image`, `import_image`, `get_image`, `update_image` et `delete_image`, et distribue [slide-image](SKILLS/slide-image/SKILL.md) via SEP-2640. Sur un client sans cette extension, installer le même dossier de skill localement et connecter le MCP.
+Galerie privée d’illustrations et de captures d’écran. Le connecteur MCP dédié fournit `get_image_rules`, `list_images`, `search_images`, `upload_image`, `import_image`, `get_image`, `update_image` et `delete_image`, et distribue [slide-image](SKILLS/slide-image/SKILL.md) via SEP-2640. Le plugin privé MCP Images Slides embarque également ce même dossier de skill pour les clients qui ne chargent pas SEP-2640.
 
 Le manifeste SEP-2640 énumère et signe tous les fichiers du dossier du skill, y compris les métadonnées d’interface `agents/openai.yaml` et les ressources de `assets/`. Chaque fichier est exposé sous une URI sœur `skill://slide-image/...` et reste lisible avec `resources/read`.
 
@@ -29,7 +29,7 @@ Ouvrir `http://127.0.0.1:8000` et saisir l’identifiant et le mot de passe de l
 
 L’import accepte PNG, JPEG et WebP fixes jusqu’à 12 Mio par fichier. Pour un lot, le titre vient de chaque nom de fichier et les autres métadonnées sont communes. Un fichier identique conserve son URL et ses métadonnées. Pour utiliser un original dans un éditeur de slides, télécharger le fichier depuis sa fiche.
 
-L’outil MCP `upload_image` reçoit directement une image générée ou jointe dans ChatGPT grâce au paramètre fichier `openai/fileParams`. `import_image` reste disponible comme solution de repli Base64. `list_images` parcourt la galerie, `get_image` renvoie les métadonnées et le contenu du fichier, `update_image` modifie uniquement les métadonnées et `delete_image` supprime définitivement une entrée avec ses fichiers. Remplacer le fichier revient à envoyer un nouveau visuel, avec un nouvel identifiant.
+L’outil MCP `get_image_rules` retourne le contenu complet et à jour du skill avant une génération. `upload_image` reçoit directement le véritable fichier généré ou joint dans ChatGPT grâce au paramètre fichier `openai/fileParams`; son schéma expose l’objet fichier attendu (`download_url`, `file_id`, `mime_type` et `file_name`). `import_image` reste disponible comme solution de repli Base64. `list_images` parcourt la galerie, `get_image` renvoie les métadonnées et le contenu du fichier, `update_image` modifie uniquement les métadonnées et `delete_image` supprime définitivement une entrée avec ses fichiers. Remplacer le fichier revient à envoyer un nouveau visuel, avec un nouvel identifiant.
 
 ## Développement MCP
 

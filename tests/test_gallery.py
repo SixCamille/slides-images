@@ -12,7 +12,7 @@ from unittest.mock import patch
 from PIL import Image
 from starlette.testclient import TestClient
 
-from app import SKILL_URI, create_app
+from app import SERVER_INSTRUCTIONS, SKILL_ROOT, SKILL_URI, create_app
 
 URL = "http://127.0.0.1:8000"
 TOKEN = "local-test-token-not-for-deployment"
@@ -96,6 +96,7 @@ class GalleryTest(unittest.TestCase):
             "capabilities": {"extensions": {"io.modelcontextprotocol/skills": {}}},
         })
         capabilities = initialized["result"]["capabilities"]
+        self.assertEqual(initialized["result"]["instructions"], SERVER_INSTRUCTIONS)
         self.assertIn("io.modelcontextprotocol/skills", capabilities["extensions"])
         self.assertIn("resources", capabilities)
         version = initialized["result"]["protocolVersion"]
@@ -128,13 +129,17 @@ class GalleryTest(unittest.TestCase):
         tools = self.rpc("tools/list")["result"]["tools"]
         names = [tool["name"] for tool in tools]
         self.assertEqual(names, [
-            "search_images", "list_images", "upload_image", "import_image", "get_image", "update_image",
-            "delete_image",
+            "get_image_rules", "search_images", "list_images", "upload_image", "import_image", "get_image",
+            "update_image", "delete_image",
         ])
+        rules = next(tool for tool in tools if tool["name"] == "get_image_rules")
+        self.assertTrue(rules["annotations"]["readOnlyHint"])
+        self.assertFalse(rules["annotations"]["openWorldHint"])
         upload = next(tool for tool in tools if tool["name"] == "upload_image")
         self.assertEqual(upload["_meta"]["openai/fileParams"], ["image"])
         self.assertEqual(upload["inputSchema"]["properties"]["image"]["$ref"], "#/$defs/OpenAIFile")
-        for name in ("search_images", "list_images", "get_image"):
+        self.assertIn("véritable fichier produit", upload["description"])
+        for name in ("get_image_rules", "search_images", "list_images", "get_image"):
             reading = next(tool for tool in tools if tool["name"] == name)
             self.assertTrue(reading["annotations"]["readOnlyHint"])
             self.assertFalse(reading["annotations"]["openWorldHint"])
@@ -146,6 +151,10 @@ class GalleryTest(unittest.TestCase):
             self.assertEqual(len(response["result"]["structuredContent"]["images"]), expected)
         listed = self.rpc("tools/call", {"name": "list_images", "arguments": {}})
         self.assertEqual([image["title"] for image in listed["result"]["structuredContent"]["images"]], ["Loupe"])
+        rules_result = self.rpc("tools/call", {"name": "get_image_rules", "arguments": {}})
+        self.assertEqual(rules_result["result"]["content"][0]["text"], SKILL_ROOT.joinpath("SKILL.md").read_text(encoding="utf-8"))
+        invalid_rules = self.rpc("tools/call", {"name": "get_image_rules", "arguments": "invalid"})
+        self.assertEqual(invalid_rules["error"]["code"], -32602)
 
     def test_mcp_upload_from_chatgpt_file(self):
         buffer = io.BytesIO()
@@ -218,6 +227,10 @@ class GalleryTest(unittest.TestCase):
         self.assertEqual(unknown_delete["code"], -32602)
 
     def test_mcp_image_tools_reject_invalid_input(self):
+        invalid_upload = self.rpc("tools/call", {"name": "upload_image", "arguments": {
+            "image": {"download_url": "", "file_id": "file_123"}, "title": "Invalide",
+        }})["error"]
+        self.assertEqual(invalid_upload["code"], -32602)
         invalid_import = self.rpc("tools/call", {"name": "import_image", "arguments": {
             "image_base64": "pas du base64", "title": "Invalide",
         }})["error"]
