@@ -31,6 +31,10 @@ L’import accepte PNG, JPEG et WebP fixes jusqu’à 12 Mio par fichier. Pour u
 
 L’outil MCP `upload_image` reçoit directement une image générée ou jointe dans ChatGPT grâce au paramètre fichier `openai/fileParams`. `import_image` reste disponible comme solution de repli Base64. `list_images` parcourt la galerie, `get_image` renvoie les métadonnées et le contenu du fichier, `update_image` modifie uniquement les métadonnées et `delete_image` supprime définitivement une entrée avec ses fichiers. Remplacer le fichier revient à envoyer un nouveau visuel, avec un nouvel identifiant.
 
+## Développement MCP
+
+Les bonnes pratiques MCP sont maintenues dans le dépôt autonome [mcp-best-practices](https://github.com/SixCamille/mcp-best-practices). Avant de modifier le serveur ou ses outils, sélectionner ce skill dans l’interface de Codex ou ChatGPT, ou l’invoquer avec `$mcp-best-practices`. Ce dépôt n’en embarque aucune copie.
+
 ```sh
 python -m unittest discover -s tests
 ```
