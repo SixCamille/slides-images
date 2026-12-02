@@ -1,7 +1,7 @@
 interface:
   display_name: "Slide Image"
   short_description: "Illustrations en papier découpé pour slides"
-  default_prompt: "Utilise $slide-image pour créer cette illustration sur fond transparent."
+  default_prompt: "Utilise $slide-image pour trouver cette illustration ou un équivalent ; si la bibliothèque n’en contient aucun, crée-la sur fond transparent et publie-la."
   icon_small: "./assets/icon.svg"
   icon_large: "./assets/icon.svg"
   brand_color: "#FEBD08"

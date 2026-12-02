@@ -123,17 +123,21 @@ class GalleryTest(unittest.TestCase):
             "uri": "skill://slide-image/agents/openai.yaml",
         }, version=version)["result"]["contents"][0]["text"]
         self.assertIn('default_prompt: "Utilise $slide-image', interface)
+        self.assertIn("si la bibliothèque n’en contient aucun", interface)
 
         rules = self.rpc("tools/call", {"name": "get_image_rules", "arguments": {}}, version=version)
         skill_text = self.rpc("resources/read", {"uri": SKILL_URI}, version=version)["result"]["contents"][0]["text"]
         self.assertEqual(rules["result"]["content"][0]["text"], skill_text)
         for expected in (
-            "déclenche par défaut la création puis la publication",
+            "rechercher d’abord l’image demandée ou un équivalent pertinent",
+            "Si elle ne retourne aucun résultat pertinent",
+            "Une action explicitement demandée reste prioritaire",
             "demande explicitement de créer sans publier",
-            "recherche d’image existante",
+            "Pour une recherche seule",
             "sans produire ni importer de visuel de substitution",
         ):
             self.assertIn(expected, skill_text)
+        self.assertIn("si aucun résultat pertinent n'est trouvé", SERVER_INSTRUCTIONS)
 
     def test_standard_mcp_search(self):
         self.upload("Loupe")

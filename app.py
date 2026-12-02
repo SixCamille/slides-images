@@ -39,12 +39,13 @@ MAX_BASE64 = ((MAX_IMAGE + 2) // 3) * 4
 MIME_TYPES = {"png": "image/png", "jpg": "image/jpeg", "webp": "image/webp"}
 SERVER_INSTRUCTIONS = """Workflow de création et de publication des illustrations :
 
-- Toute demande de création ou de retouche, y compris un simple nom d'objet, déclenche par défaut une génération suivie d'une publication dans la galerie.
+- Si la demande ne précise aucune action, rechercher d'abord l'image demandée ou un équivalent pertinent avec search_images. Utiliser le meilleur résultat pertinent sans générer ; si aucun résultat pertinent n'est trouvé, générer l'illustration puis la publier dans la galerie.
+- Une action explicitement demandée reste prioritaire. Une recherche seule ne déclenche pas de génération. Toute demande explicite de création ou de retouche déclenche une génération suivie d'une publication dans la galerie.
 - Avant de générer, appeler get_image_rules et appliquer intégralement les règles retournées.
 - Utiliser exclusivement le générateur natif d'images du client. Ne jamais le remplacer par du SVG, Python, JavaScript, Canvas ou une image trouvée sur Internet.
 - Après la génération, transmettre le véritable fichier produit à upload_image avec un titre, une description, des tags, le style, le sujet et la source. Utiliser import_image uniquement si le paramètre fichier est indisponible mais que les données binaires sont accessibles.
 - Vérifier le succès de la publication et retourner l'URL de l'image hébergée. Ne pas demander de validation intermédiaire, sauf demande explicite de l'utilisateur.
-- Si l'utilisateur demande explicitement de ne pas publier, s'arrêter après la génération. Pour retrouver une image existante, utiliser search_images sans générer.
+- Si l'utilisateur demande explicitement de ne pas publier, s'arrêter après la génération.
 - Si la génération ou le transfert échoue, signaler le blocage sans créer de visuel de substitution.
 
 Le serveur fournit les règles et la galerie, mais le générateur natif et la remise de son fichier dépendent des capacités disponibles dans le client.
